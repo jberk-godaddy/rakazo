@@ -10,14 +10,12 @@ import type { ComponentProps } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { currentSessionGeneration, subscribeSessionGeneration } from "../../lib/api/session";
 import { startCallBackground, stopCallBackground } from "../../lib/calls/call-background";
 import type { CallPhase } from "../../lib/calls/call-session";
 import { hangUp, toggleMute, toggleTranscript, useCallSession } from "../../lib/calls/call-session";
 import { useMobileTokens } from "../../lib/native/native";
 import { accountRpcQuery, queryClient } from "../../lib/query/query";
-import { getVoicePlaybackState, subscribeVoicePlayback } from "../../lib/voice/voice";
 import { BotAvatar } from "../bots/bot-avatar";
 import { GlassIconButton } from "../native/glass-icon-button";
 import { GlassSurface } from "../native/glass-surface";
@@ -34,12 +32,14 @@ function KeepCallAwake() {
   return null;
 }
 
-export function CallCard() {
+export function CallCard({
+  style,
+}: {
+  style?: { marginTop?: number; marginBottom?: number; marginHorizontal?: number };
+}) {
   const call = useCallSession();
-  const playback = useSyncExternalStore(subscribeVoicePlayback, getVoicePlaybackState);
   const { t } = useLingui();
   const tokens = useMobileTokens();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   // The card stays mounted across account switches; the next account reads its own initial.
   useSyncExternalStore(subscribeSessionGeneration, currentSessionGeneration);
@@ -110,7 +110,7 @@ export function CallCard() {
   return (
     <GlassSurface
       shape="roundedRectangle"
-      style={[styles.card, { marginBottom: playback.status === "idle" ? insets.bottom + 8 : 0 }]}
+      style={[styles.card, style]}
       fallbackStyle={[
         styles.cardFallback,
         {

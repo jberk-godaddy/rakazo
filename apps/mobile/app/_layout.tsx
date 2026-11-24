@@ -428,6 +428,13 @@ function LayoutContent() {
               <StatusBar style={resolved === "light" ? "dark" : "light"} />
               <CallKeyboardContext.Provider value={call}>
                 <KeyboardAvoidingView enabled={call} behavior="padding" style={{ flex: 1 }}>
+                  <ScrollView
+                    keyboardShouldPersistTaps="handled"
+                    style={{ flexGrow: 0, flexShrink: 1, maxHeight: "50%" }}
+                  >
+                    <CallCard style={{ marginTop: insets.top }} />
+                    <VoicePlayerBar style={{ marginTop: 8, marginBottom: 8 }} />
+                  </ScrollView>
                   <SplitFrame>
                     <Stack
                       screenLayout={({ navigation, options, children }) => (
@@ -655,13 +662,6 @@ function LayoutContent() {
                       />
                     </Stack>
                   </SplitFrame>
-                  <ScrollView
-                    keyboardShouldPersistTaps="handled"
-                    style={{ flexGrow: 0, flexShrink: 1, maxHeight: "50%" }}
-                  >
-                    <CallCard />
-                    <VoicePlayerBar style={{ marginTop: 8, marginBottom: insets.bottom + 8 }} />
-                  </ScrollView>
                 </KeyboardAvoidingView>
               </CallKeyboardContext.Provider>
               <ComputerUpdateProgress />
