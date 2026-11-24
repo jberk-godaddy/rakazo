@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { BotAvatarSet, ProductEvent, ThreadMessage, ThreadSnapshot } from "@rakazo/contracts";
-import type { CallExchange } from "@rakazo/core";
+import type { CallExchange, InstantBargeInMonitor } from "@rakazo/core";
 import {
   CALL_FAREWELL_TIMEOUT_MS,
   callClientNonce,
@@ -8,6 +8,7 @@ import {
   callTurn,
   createCallReplySpeech,
   createCallSendTracker,
+  createInstantBargeIn,
   createInterimBargeIn,
   errorStatus,
   isActive,
@@ -132,6 +133,12 @@ const interim = createInterimBargeIn(() => {
   sealStream();
   set({ phase: "listening", caption: "" });
 });
+
+/** Energy-based instant barge-in: fires the moment the user starts speaking during playback. */
+let instantBargeIn: InstantBargeInMonitor | null = null;
+/** MediaStream used by instant barge-in, separate from dictation to run during playback. */
+let bargeInStream: MediaStream | null = null;
+
 const watchers = new Set<() => void>();
 
 export function subscribe(watcher: () => void): () => void {
@@ -207,9 +214,13 @@ export function startCall(call: {
         dictation.stop("cancel");
         micOpen = false;
       }
+      // Start instant barge-in detection so the user can interrupt immediately.
+      void startInstantBargeIn();
       // Recognition stays open through playback so the caller can talk over the reply.
       void openMic();
     } else if (speech.status === "idle" && state.phase !== "listening" && !bargedIn) {
+      // Speaking ended: stop the instant barge-in monitor.
+      stopInstantBargeIn();
       set({ caption: "" });
       // Everything written so far was said, but the run is still writing: wait for the rest
       // with the microphone as it was while speaking.
@@ -306,6 +317,7 @@ function dropCall(): void {
   if (guardTimer) clearTimeout(guardTimer);
   guardTimer = null;
   interim.clear();
+  stopInstantBargeIn();
   micOpen = false;
   bargedIn = false;
   awaitingReply = false;
@@ -571,6 +583,68 @@ function guardThenListen() {
     guardTimer = null;
     void listen();
   }, ECHO_GUARD_MS);
+}
+
+/**
+ * Starts the instant barge-in monitor during playback. Opens its own MediaStream with
+ * echo cancellation so it can detect the user speaking over the assistant's audio.
+ * When speech energy is sustained for a short window, it immediately stops playback,
+ * seals the stream, and cancels the in-flight reply.
+ */
+async function startInstantBargeIn(): Promise<void> {
+  stopInstantBargeIn();
+  if (!state || state.muted) return;
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+
+    if (state?.phase !== "speaking") {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+
+    bargeInStream = stream;
+    instantBargeIn = createInstantBargeIn(handleInstantBargeIn);
+    instantBargeIn.start(stream);
+  } catch (error) {
+    reportClientError(error, "voice.instant-barge-in");
+  }
+}
+
+/** Stops the instant barge-in monitor and releases its MediaStream. */
+function stopInstantBargeIn(): void {
+  instantBargeIn?.stop();
+  instantBargeIn = null;
+  if (bargeInStream) {
+    for (const track of bargeInStream.getTracks()) track.stop();
+    bargeInStream = null;
+  }
+}
+
+/**
+ * Called when the instant barge-in monitor detects sustained speech during playback.
+ * Immediately stops playback, seals the speech stream, and cancels the in-flight reply
+ * so the user can speak without waiting for a transcript.
+ */
+function handleInstantBargeIn(): void {
+  if (state?.phase !== "speaking") return;
+
+  bargedIn = true;
+  stopInstantBargeIn();
+  speaker.stop();
+  sealStream();
+  interim.clear();
+
+  // Cancel the in-flight reply so the bot stops working on it.
+  if (state.botId && awaitedRunId) {
+    void rpc.threads.stop({ botId: state.botId }).catch((error: unknown) => {
+      reportClientError(error, "voice.stop-reply");
+    });
+  }
+
+  set({ phase: "listening", caption: "" });
 }
 
 async function listen() {

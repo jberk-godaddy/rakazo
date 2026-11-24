@@ -217,7 +217,9 @@ export function sanitizeMonitoringEvent<T extends MonitoringEvent>(event: T, use
 export type ClientOperation =
   | "react.render"
   | "mobile.startup"
+  | "voice.instant-barge-in"
   | "voice.microphone"
+  | "voice.stop-reply"
   | "voice.turn"
   | "rpc.transport"
   | "desktop.startup"

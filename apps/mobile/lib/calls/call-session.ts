@@ -368,6 +368,15 @@ function guardThenListen(): void {
  * iOS pairs SpeechRecognizer with AVAudioSession voice-chat AEC. Android SpeechRecognizer
  * reads VOICE_RECOGNITION without AEC against loudspeaker playback, so the mic stays shut
  * while the bot speaks and waits out the speaker/reverb tail before reopening.
+ *
+ * TODO(instant-barge-in): Android could support instant barge-in with a separate energy VAD
+ * MediaStream that runs alongside playback. The challenge is that Android's SpeechRecognizer
+ * does not cooperate with concurrent audio playback in the same process - it expects to own
+ * the audio focus. A native module approach using AudioRecord with software AEC (or accepting
+ * echo artifacts as a trade-off) could enable instant barge-in detection, then stop playback
+ * and hand control to the standard SpeechRecognizer for transcript capture. This would need
+ * investigation into Android's audio routing and whether expo-speech-recognition can be
+ * configured to work with concurrent playback.
  */
 function supportsPlaybackBargeIn(): boolean {
   return Boolean(onDevice) && Platform.OS !== "android";
